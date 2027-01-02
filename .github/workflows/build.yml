@@ -1,20 +1,49 @@
 name: build
 on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o farlands-1.2.0.zip
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
-      - run: gradle build
+
+      - name: Build project or package supplied mod JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ -f settings.gradle || -f settings.gradle.kts || -f build.gradle || -f build.gradle.kts ]]; then
+            gradle build
+          else
+            archive="farlands-1.2.0.zip"
+            if [[ ! -f "$archive" ]]; then
+              echo "No Gradle project files or $archive found."
+              exit 1
+            fi
+
+            jar_entry="$(unzip -Z1 "$archive" | grep -E '(^|/)[^/]+\.jar$' | head -n 1 || true)"
+            if [[ -z "$jar_entry" ]]; then
+              echo "The archive does not contain a JAR to package."
+              exit 1
+            fi
+
+            mkdir -p build/libs
+            unzip -p "$archive" "$jar_entry" > build/libs/farlands-1.2.0.jar
+            test -s build/libs/farlands-1.2.0.jar
+            echo "No source project found; packaged the prebuilt JAR from $archive."
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
-          name: farlands-mod
+          name: farlands-1.2.0
           path: build/libs/*.jar
+          if-no-files-found: error
